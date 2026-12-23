@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@theme {
+  --color-windoole-blue: #086cd4;
+  --color-windoole-blue-hover: #0659b2;
+  --color-windoole-navy: #072244;
+  --color-windoole-navy-hover: #0d315e;
+  --color-windoole-bg: #f4f8fd;
+  --color-windoole-surface: #ffffff;
+  --color-windoole-muted: #5c6f84;
+  --color-windoole-border: #e3ebf4;
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: #072244;
+  background:
+    radial-gradient(circle at 85% 15%, rgba(8, 108, 212, 0.08), transparent 42%),
+    radial-gradient(circle at 12% 85%, rgba(7, 34, 68, 0.05), transparent 45%),
+    #f5f9fe;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+}
