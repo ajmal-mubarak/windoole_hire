@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024
+const MAX_FILE_SIZE = 4 * 1024 * 1024
 
 function formatBytes(bytes) {
   if (!bytes) return '0 B'
@@ -74,7 +74,7 @@ export default function HiringPage() {
     if (file.size > MAX_FILE_SIZE) {
       setErrors((prev) => ({
         ...prev,
-        cv: 'CV file size must be under 10 MB.',
+        cv: 'CV file size must be under 4 MB.',
       }))
       return
     }
@@ -94,7 +94,7 @@ export default function HiringPage() {
     if (file.size > MAX_FILE_SIZE) {
       setErrors((prev) => ({
         ...prev,
-        photo: 'Photo size must be under 10 MB.',
+        photo: 'Photo size must be under 4 MB.',
       }))
       return
     }
@@ -128,6 +128,8 @@ export default function HiringPage() {
     }
     if (!cvFile) {
       nextErrors.cv = 'Please upload your CV / Resume.'
+    } else if (cvFile.size + (photoFile?.size || 0) > 4.3 * 1024 * 1024) {
+      nextErrors.cv = 'Combined CV and photo size must stay under 4.3 MB.'
     }
 
     setErrors(nextErrors)
@@ -546,7 +548,7 @@ export default function HiringPage() {
                   Click to upload or drag &amp; drop your CV
                 </p>
                 <p className="mt-1 text-xs text-[#64748b]">
-                  PDF, DOC, or DOCX (max 10 MB)
+                  PDF, DOC, or DOCX (max 4 MB)
                 </p>
               </div>
             )}

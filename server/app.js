@@ -9,7 +9,7 @@ const ALLOWED_PHOTO_EXTS = /\.(jpe?g|png|webp|gif)$/i
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 10 * 1024 * 1024, // 10MB max per file
+    fileSize: 4 * 1024 * 1024, // 4MB max per file (safe for Vercel 4.5MB body limit)
   },
 })
 
@@ -354,7 +354,7 @@ export function createApiRouter() {
   router.use((err, _req, res, _next) => {
     if (err instanceof multer.MulterError) {
       if (err.code === 'LIMIT_FILE_SIZE') {
-        return res.status(400).json({ error: 'Uploaded file exceeds the 10 MB limit.' })
+        return res.status(400).json({ error: 'Uploaded file exceeds the 4 MB limit.' })
       }
       return res.status(400).json({ error: err.message })
     }
