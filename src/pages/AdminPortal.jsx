@@ -1,18 +1,24 @@
 import {
+  AlertCircle,
   Briefcase,
   Calendar,
   CheckCircle2,
   Download,
   ExternalLink,
   Eye,
+  EyeOff,
   FileText,
   GraduationCap,
   Loader2,
+  Lock,
+  LogOut,
   Mail,
   Phone,
   RefreshCw,
   Search,
+  ShieldCheck,
   Trash2,
+  User,
   Users,
   X,
 } from 'lucide-react'
@@ -70,8 +76,17 @@ function formatBytes(bytes) {
 }
 
 export default function AdminPortal() {
+  const [authChecking, setAuthChecking] = useState(true)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [adminUser, setAdminUser] = useState('')
+  const [loginUsername, setLoginUsername] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [loginError, setLoginError] = useState('')
+  const [loggingIn, setLoggingIn] = useState(false)
+
   const [applications, setApplications] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
   const [search, setSearch] = useState('')
@@ -83,9 +98,24 @@ export default function AdminPortal() {
   const [savingId, setSavingId] = useState('')
   const [deletingId, setDeletingId] = useState('')
 
+  const handleUnauthorized = useCallback(() => {
+    setIsAuthenticated(false)
+    setAdminUser('')
+    setApplications([])
+    setSelectedApp(null)
+    setError('')
+  }, [])
+
   const loadApplications = useCallback(async () => {
+    setLoading(true)
     try {
-      const res = await fetch('/api/applications')
+      const res = await fetch('/api/applications', {
+        credentials: 'same-origin',
+      })
+      if (res.status === 401) {
+        handleUnauthorized()
+        return
+      }
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         throw new Error(data.error || 'Failed to load applications.')
@@ -97,45 +127,101 @@ export default function AdminPortal() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [handleUnauthorized])
 
   const handleRefresh = useCallback(async () => {
-    setLoading(true)
     setError('')
     await loadApplications()
   }, [loadApplications])
 
   useEffect(() => {
     let cancelled = false
-    fetch('/api/applications')
+    fetch('/api/admin/session', { credentials: 'same-origin' })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}))
-        if (!res.ok) {
-          throw new Error(data.error || 'Failed to load applications.')
-        }
-        return data.applications || []
+        return data
       })
-      .then((rows) => {
-        if (!cancelled) {
-          setApplications(rows)
+      .then(async (session) => {
+        if (cancelled) return
+        if (session?.authenticated) {
+          setIsAuthenticated(true)
+          setAdminUser(session.username || '')
+          setLoading(true)
+          const res = await fetch('/api/applications', {
+            credentials: 'same-origin',
+          })
+          if (cancelled) return
+          if (res.status === 401) {
+            handleUnauthorized()
+            return
+          }
+          const data = await res.json().catch(() => ({}))
+          if (!res.ok) {
+            throw new Error(data.error || 'Failed to load applications.')
+          }
+          setApplications(data.applications || [])
           setError('')
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err.message || 'Unable to connect to the applications database.')
+          setError(err.message || 'Unable to verify session.')
         }
       })
       .finally(() => {
         if (!cancelled) {
           setLoading(false)
+          setAuthChecking(false)
         }
       })
 
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [handleUnauthorized])
+
+  async function handleLogin(e) {
+    e.preventDefault()
+    setLoginError('')
+    if (!loginUsername.trim() || !loginPassword) {
+      setLoginError('Please enter both username and password.')
+      return
+    }
+    setLoggingIn(true)
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: loginUsername.trim(),
+          password: loginPassword,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data.error || 'Login failed.')
+      }
+      setIsAuthenticated(true)
+      setAdminUser(data.username || loginUsername.trim())
+      setLoginPassword('')
+      await loadApplications()
+    } catch (err) {
+      setLoginError(err.message || 'Invalid credentials.')
+    } finally {
+      setLoggingIn(false)
+    }
+  }
+
+  async function handleLogout() {
+    await fetch('/api/admin/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+    }).catch(() => {})
+    handleUnauthorized()
+    setLoginPassword('')
+    setLoginError('')
+  }
 
   function openApplicationModal(app) {
     setSelectedApp(app)
@@ -172,9 +258,14 @@ export default function AdminPortal() {
     try {
       const res = await fetch(`/api/applications/${id}`, {
         method: 'PATCH',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
+      if (res.status === 401) {
+        handleUnauthorized()
+        return
+      }
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         throw new Error(data.error || 'Failed to update application.')
@@ -200,7 +291,12 @@ export default function AdminPortal() {
     try {
       const res = await fetch(`/api/applications/${id}`, {
         method: 'DELETE',
+        credentials: 'same-origin',
       })
+      if (res.status === 401) {
+        handleUnauthorized()
+        return
+      }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
         throw new Error(data.error || 'Failed to delete application.')
@@ -216,6 +312,119 @@ export default function AdminPortal() {
     }
   }
 
+  if (authChecking) {
+    return (
+      <main className="mx-auto flex max-w-md flex-col items-center justify-center px-4 py-24 text-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[#086cd4]" />
+        <p className="mt-3 text-sm font-medium text-[#5c6f84]">
+          Checking admin session...
+        </p>
+      </main>
+    )
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-12 sm:px-6 sm:py-16">
+        <div className="rounded-[24px] border border-[#e3ebf4] bg-white p-7 shadow-[0_14px_40px_rgba(7,34,68,0.07)] sm:p-9">
+          <div className="mb-6 text-center">
+            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#e3ebf4] bg-[#f8fbff]">
+              <ShieldCheck className="h-7 w-7 text-[#086cd4]" />
+            </div>
+            <h1 className="font-display text-2xl font-extrabold text-[#072244]">
+              Admin Sign In
+            </h1>
+            <p className="mt-1.5 text-xs text-[#5c6f84]">
+              Enter your <span className="font-semibold text-[#072244]">windoole</span>{' '}
+              admin credentials to view candidate applications.
+            </p>
+          </div>
+
+          {loginError && (
+            <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-[#fecaca] bg-[#fef2f2] p-3.5 text-xs font-medium text-[#b91c1c]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{loginError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label
+                htmlFor="admin-username"
+                className="mb-1.5 block text-xs font-semibold text-[#072244]"
+              >
+                Username
+              </label>
+              <div className="relative">
+                <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#7a8ea3]" />
+                <input
+                  id="admin-username"
+                  type="text"
+                  autoComplete="username"
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  placeholder="Enter admin username"
+                  className="w-full rounded-xl border border-[#dce6f2] bg-[#f9fbfd] py-3 pr-4 pl-10 text-sm text-[#072244] placeholder-[#94a3b8] transition-all focus:border-[#086cd4] focus:bg-white focus:ring-3 focus:ring-[#086cd4]/15 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-password"
+                className="mb-1.5 block text-xs font-semibold text-[#072244]"
+              >
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#7a8ea3]" />
+                <input
+                  id="admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Enter admin password"
+                  className="w-full rounded-xl border border-[#dce6f2] bg-[#f9fbfd] py-3 pr-11 pl-10 text-sm text-[#072244] placeholder-[#94a3b8] transition-all focus:border-[#086cd4] focus:bg-white focus:ring-3 focus:ring-[#086cd4]/15 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-lg p-1 text-[#64748b] hover:text-[#072244]"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loggingIn}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#086cd4] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#0659b2] disabled:cursor-not-allowed disabled:opacity-65"
+            >
+              {loggingIn ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Signing in...</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="h-4 w-4" />
+                  <span>Sign In to Admin Portal</span>
+                </>
+              )}
+            </button>
+          </form>
+        </div>
+      </main>
+    )
+  }
+
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       {/* Page Header */}
@@ -223,7 +432,7 @@ export default function AdminPortal() {
         <div>
           <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-[#eef6ff] px-3 py-1 text-xs font-bold text-[#086cd4]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#086cd4]" />
-            windoole Admin Portal
+            windoole Admin{adminUser ? ` · ${adminUser}` : ''}
           </div>
           <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#072244] sm:text-3xl">
             Candidate Applications
@@ -233,7 +442,7 @@ export default function AdminPortal() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={handleRefresh}
@@ -249,6 +458,14 @@ export default function AdminPortal() {
           >
             <span>Open Hiring Page</span>
           </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#fecaca] bg-white px-4 py-2.5 text-sm font-semibold text-[#dc2626] shadow-xs transition-all hover:bg-[#fef2f2]"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Logout</span>
+          </button>
         </div>
       </div>
 

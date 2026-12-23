@@ -13,7 +13,7 @@ export default function App() {
         <div className="flex-1">
           <Routes>
             <Route path="/" element={<HiringPage />} />
-            <Route path="/admin" element={<AdminPortal />} />
+            <Route path="/aplfrmadmn" element={<AdminPortal />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>

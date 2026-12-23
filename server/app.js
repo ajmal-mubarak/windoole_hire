@@ -1,5 +1,14 @@
 import express from 'express'
 import multer from 'multer'
+import {
+  clearSessionCookie,
+  createSessionToken,
+  getAdminCredentials,
+  getAuthenticatedAdmin,
+  requireAdminAuth,
+  safeEqual,
+  setSessionCookie,
+} from './auth.js'
 import { ensureSchema, pool } from './db.js'
 
 const VALID_STATUSES = new Set(['new', 'reviewed', 'shortlisted', 'rejected'])
@@ -44,7 +53,45 @@ export function createApiRouter() {
     }
   })
 
-  router.get('/applications', async (req, res) => {
+  router.get('/admin/session', (req, res) => {
+    const session = getAuthenticatedAdmin(req)
+    res.json({
+      authenticated: Boolean(session),
+      username: session?.u || null,
+    })
+  })
+
+  router.post('/admin/login', (req, res) => {
+    const creds = getAdminCredentials()
+    if (!creds) {
+      return res.status(500).json({
+        error: 'Admin credentials are not configured on the server (.env).',
+      })
+    }
+
+    const username = String(req.body?.username || '').trim()
+    const password = String(req.body?.password || '')
+
+    if (
+      !username ||
+      !password ||
+      !safeEqual(username, creds.username) ||
+      !safeEqual(password, creds.password)
+    ) {
+      return res.status(401).json({ error: 'Invalid username or password.' })
+    }
+
+    const token = createSessionToken(creds.username)
+    setSessionCookie(req, res, token)
+    return res.json({ ok: true, username: creds.username })
+  })
+
+  router.post('/admin/logout', (req, res) => {
+    clearSessionCookie(req, res)
+    res.json({ ok: true })
+  })
+
+  router.get('/applications', requireAdminAuth, async (req, res) => {
     try {
       await ensureSchema()
       const { search = '', working = 'all', status = 'all' } = req.query
@@ -224,7 +271,7 @@ export function createApiRouter() {
     },
   )
 
-  router.get('/applications/:id/cv', async (req, res) => {
+  router.get('/applications/:id/cv', requireAdminAuth, async (req, res) => {
     try {
       await ensureSchema()
       const { id } = req.params
@@ -249,7 +296,7 @@ export function createApiRouter() {
     }
   })
 
-  router.get('/applications/:id/photo', async (req, res) => {
+  router.get('/applications/:id/photo', requireAdminAuth, async (req, res) => {
     try {
       await ensureSchema()
       const { id } = req.params
@@ -262,7 +309,7 @@ export function createApiRouter() {
         return res.status(404).json({ error: 'Photo not found.' })
       }
       res.setHeader('Content-Type', row.photo_mime_type || 'image/jpeg')
-      res.setHeader('Cache-Control', 'public, max-age=3600')
+      res.setHeader('Cache-Control', 'private, no-store')
       res.send(row.photo_data)
     } catch (err) {
       console.error('Failed to stream photo:', err)
@@ -270,7 +317,7 @@ export function createApiRouter() {
     }
   })
 
-  router.patch('/applications/:id', async (req, res) => {
+  router.patch('/applications/:id', requireAdminAuth, async (req, res) => {
     try {
       await ensureSchema()
       const { id } = req.params
@@ -332,7 +379,7 @@ export function createApiRouter() {
     }
   })
 
-  router.delete('/applications/:id', async (req, res) => {
+  router.delete('/applications/:id', requireAdminAuth, async (req, res) => {
     try {
       await ensureSchema()
       const { id } = req.params

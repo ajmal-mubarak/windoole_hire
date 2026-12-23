@@ -9,6 +9,7 @@ const distDir = path.resolve(__dirname, '../dist')
 const port = Number(process.env.PORT || 3001)
 
 const app = express()
+app.set('trust proxy', 1)
 app.use('/api', createApiRouter())
 
 app.use(express.static(distDir))
